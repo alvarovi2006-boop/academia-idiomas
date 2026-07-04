@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Respuestas a leads · Academia Puerta del Sol</title>
+  <style>
+    :root {
+      --azul: #003366;
+      --azul-claro: #1a5296;
+      --gris: #f4f6f9;
+      --borde: #d5dce5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      margin: 0;
+      background: var(--gris);
+      color: #1c2733;
+      line-height: 1.5;
+    }
+    header {
+      background: var(--azul);
+      color: #fff;
+      padding: 20px 24px;
+    }
+    header h1 { margin: 0; font-size: 20px; }
+    header p { margin: 4px 0 0; opacity: .85; font-size: 14px; }
+    main {
+      max-width: 900px;
+      margin: 24px auto;
+      padding: 0 16px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 780px) { main { grid-template-columns: 1fr; } }
+    .panel {
+      background: #fff;
+      border: 1px solid var(--borde);
+      border-radius: 10px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+    }
+    .panel h2 { margin: 0 0 12px; font-size: 15px; color: var(--azul); }
+    textarea {
+      width: 100%;
+      min-height: 320px;
+      resize: vertical;
+      padding: 12px;
+      font-size: 14px;
+      font-family: inherit;
+      border: 1px solid var(--borde);
+      border-radius: 8px;
+      background: #fbfcfe;
+    }
+    textarea:focus { outline: 2px solid var(--azul-claro); border-color: var(--azul-claro); }
+    .acciones { margin-top: 12px; display: flex; gap: 10px; align-items: center; }
+    button {
+      font-size: 14px;
+      font-weight: 600;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      cursor: pointer;
+      transition: background .15s, opacity .15s;
+    }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .primario { background: var(--azul); color: #fff; }
+    .primario:hover:not(:disabled) { background: var(--azul-claro); }
+    .secundario { background: #e7edf5; color: var(--azul); }
+    .secundario:hover:not(:disabled) { background: #d7e1ee; }
+    #resultado {
+      flex: 1;
+      min-height: 320px;
+      white-space: pre-wrap;
+      padding: 12px;
+      border: 1px solid var(--borde);
+      border-radius: 8px;
+      background: #fbfcfe;
+      font-size: 14px;
+      overflow-y: auto;
+    }
+    .vacio { color: #8493a5; }
+    .cargando { color: var(--azul-claro); }
+    .error {
+      color: #b3261e;
+      background: #fdeceb;
+      border: 1px solid #f4c7c3;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      margin-top: 10px;
+    }
+    .hint { font-size: 12px; color: #8493a5; margin-top: 8px; }
+    #copiado { font-size: 13px; color: #1a7f37; opacity: 0; transition: opacity .2s; }
+    #copiado.visible { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Academia de Idiomas Puerta del Sol</h1>
+    <p>Generador de respuestas a emails de clientes potenciales</p>
+  </header>
+
+  <main>
+    <section class="panel">
+      <h2>1. Email recibido del cliente</h2>
+      <textarea id="email" placeholder="Pega aquí el texto del email recibido del cliente potencial..."></textarea>
+      <div class="acciones">
+        <button id="btnGenerar" class="primario">Generar respuesta</button>
+        <button id="btnLimpiar" class="secundario">Limpiar</button>
+      </div>
+      <p class="hint">La respuesta se basa en la información oficial de la academia (documento Word).</p>
+      <div id="errorBox"></div>
+    </section>
+
+    <section class="panel">
+      <h2>2. Respuesta generada</h2>
+      <div id="resultado" class="vacio">La respuesta aparecerá aquí, lista para revisar y copiar.</div>
+      <div class="acciones">
+        <button id="btnCopiar" class="secundario" disabled>Copiar al portapapeles</button>
+        <span id="copiado">✓ Copiado</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const $email = document.getElementById("email");
+    const $resultado = document.getElementById("resultado");
+    const $btnGenerar = document.getElementById("btnGenerar");
+    const $btnLimpiar = document.getElementById("btnLimpiar");
+    const $btnCopiar = document.getElementById("btnCopiar");
+    const $copiado = document.getElementById("copiado");
+    const $errorBox = document.getElementById("errorBox");
+
+    function mostrarError(msg) {
+      $errorBox.innerHTML = '<div class="error">' + msg + '</div>';
+    }
+    function limpiarError() { $errorBox.innerHTML = ""; }
+
+    async function generar() {
+      const email = $email.value.trim();
+      limpiarError();
+      if (!email) {
+        mostrarError("Pega primero el texto del email del cliente.");
+        return;
+      }
+
+      $btnGenerar.disabled = true;
+      $btnGenerar.textContent = "Generando...";
+      $btnCopiar.disabled = true;
+      $resultado.className = "cargando";
+      $resultado.textContent = "Redactando la respuesta con la información de la academia...";
+
+      try {
+        const resp = await fetch("/generar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email })
+        });
+        const datos = await resp.json();
+
+        if (!resp.ok) {
+          $resultado.className = "vacio";
+          $resultado.textContent = "La respuesta aparecerá aquí, lista para revisar y copiar.";
+          mostrarError(datos.error || "Se ha producido un error inesperado.");
+          return;
+        }
+
+        $resultado.className = "";
+        $resultado.textContent = datos.respuesta;
+        $btnCopiar.disabled = false;
+      } catch (e) {
+        $resultado.className = "vacio";
+        $resultado.textContent = "La respuesta aparecerá aquí, lista para revisar y copiar.";
+        mostrarError("No se pudo conectar con el servidor.");
+      } finally {
+        $btnGenerar.disabled = false;
+        $btnGenerar.textContent = "Generar respuesta";
+      }
+    }
+
+    async function copiar() {
+      const texto = $resultado.textContent;
+      try {
+        await navigator.clipboard.writeText(texto);
+      } catch (e) {
+        // Alternativa para navegadores sin permiso de portapapeles
+        const rango = document.createRange();
+        rango.selectNodeContents($resultado);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(rango);
+        document.execCommand("copy");
+        sel.removeAllRanges();
+      }
+      $copiado.classList.add("visible");
+      setTimeout(() => $copiado.classList.remove("visible"), 1800);
+    }
+
+    function limpiar() {
+      $email.value = "";
+      limpiarError();
+      $resultado.className = "vacio";
+      $resultado.textContent = "La respuesta aparecerá aquí, lista para revisar y copiar.";
+      $btnCopiar.disabled = true;
+      $email.focus();
+    }
+
+    $btnGenerar.addEventListener("click", generar);
+    $btnLimpiar.addEventListener("click", limpiar);
+    $btnCopiar.addEventListener("click", copiar);
+    // Atajo: Ctrl/Cmd + Enter para generar
+    $email.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") generar();
+    });
+  </script>
+</body>
+</html>
